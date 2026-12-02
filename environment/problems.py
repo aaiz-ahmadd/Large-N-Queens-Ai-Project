@@ -320,8 +320,8 @@ class QueensLocalSearchProblem(QueensProblem):
 
         Each state has N*(N-1) successors and each successor is a list of N
         integers, so one expansion costs O(N^3) memory - 10^9 integers at
-        N = 1000. The local searches never need it: they use the incremental
-        line counters in search.py to score a candidate move in O(1) without
+        N = 1000. The local searches never need it: they use the LineCounter
+        in search.py to score a candidate move with three look-ups, without
         ever building the successor state.
         """
         if self.n > self.SUCCESSOR_LIMIT:

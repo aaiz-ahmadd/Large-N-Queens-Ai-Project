@@ -101,7 +101,7 @@ def startState(problem, start):
     time, which is the whole point of the random-versus-greedy comparison.
     """
     if start == 'greedy':
-        return search.greedyInitialState(problem)
+        return search.greedyInitialization(problem)
     if start == 'board':
         if problem.initial is None:
             raise ValueError("start='board' needs an initial board "
@@ -127,11 +127,11 @@ def _knownSolution(problem):
 def _dispatch(key, problem, start):
     """Call the algorithm. Everything that can go wrong is caught by run()."""
     if key == 'minconflicts':
-        return search.minConflicts(problem, startState(problem, start))
+        return search.minConflictsSearch(problem, startState(problem, start))
     if key == 'hillclimb':
-        return search.hillClimbing(problem)
+        return search.hillClimbingSearch(problem)
     if key == 'ga':
-        return search.geneticAlgorithm(problem)
+        return search.geneticAlgorithmSearch(problem)
     if key == 'known':
         return _knownSolution(problem)
     raise ValueError("Unknown algorithm: %r" % (key,))

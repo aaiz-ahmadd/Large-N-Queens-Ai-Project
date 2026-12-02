@@ -98,8 +98,8 @@ def conflictsAt(state, col, row):
     currently standing in column 'col' is ignored, so this answers "how good
     would this move be" as well as "how bad is the current square".
 
-    This is the naive O(N) definition. The algorithms in search.py keep
-    incremental line counters instead and answer the same question in O(1);
+    This is the naive O(N) definition. The algorithms use the LineCounter in
+    search.py instead, which answers the same question with three look-ups;
     tests.py uses this function as the slow-but-obvious reference.
     """
     count = 0
@@ -144,8 +144,8 @@ def normalizeState(state, n):
     entry that is not a legal row for this board (out of range, or not a whole
     number) becomes an empty column. Everything that accepts a caller-supplied
     board - problem 'initial' boards, min-conflicts' 'initialState' - goes
-    through this first, because the incremental line counters index straight
-    into fixed-size arrays and would be corrupted by a stray value.
+    through this first, because the LineCounter in search.py indexes straight
+    into fixed-size lists and would be corrupted by a stray value.
     """
     if state is None:
         return [None] * n

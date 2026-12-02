@@ -69,10 +69,10 @@ animated that way in the GUI.
 | Course topic | Where it is used |
 |---|---|
 | Problem formulation (8-queens) | `environment/problems.py` — agent, environment, state, actions, objective, goal; the same code runs at N = 8 and N = 10000 |
-| Hill climbing and its variants, local minima and plateaus | `search.hillClimbing` — steepest ascent, sideways moves, random restarts, and a frank account of why it stops scaling |
-| Genetic algorithms (8-queens) | `search.geneticAlgorithm` — fitness, tournament selection, single-point crossover, mutation, elitism |
-| CSP | N-Queens *is* a CSP (variable per column, domain = rows, binary ≠-row/≠-diagonal constraints); **min-conflicts** is the standard local-search repair heuristic for CSPs — `search.minConflicts` |
-| Heuristic/objective design | `heuristics.py`, and the incremental line counters that make the objective O(1) per candidate move |
+| Hill climbing and its variants, local minima and plateaus | `search.hillClimbingSearch` — steepest ascent, sideways moves, random restarts, and a frank account of why it stops scaling |
+| Genetic algorithms (8-queens) | `search.geneticAlgorithmSearch` — fitness, tournament selection, single-point crossover, mutation, elitism |
+| CSP | N-Queens *is* a CSP (variable per column, domain = rows, binary ≠-row/≠-diagonal constraints); **min-conflicts** is the standard local-search repair heuristic for CSPs — `search.minConflictsSearch` |
+| Heuristic/objective design | `heuristics.py`, and the `LineCounter` that turns the conflict count of a square into three look-ups |
 
 ---
 
@@ -82,11 +82,12 @@ animated that way in the GUI.
 large_n_queens_reference/
   environment/              the N-Queens world; no algorithms live here
     __init__.py             what the package contains
-    util.py                 IndexedSet (O(1) random member), table/number formatting, downsampling
+    util.py                 numeric helpers, table/number formatting, downsampling
     board.py                state representation, scoring, random states, explicitSolution, toText
     problems.py             the formal formulation + instrumentation (counters, timeout, stop, observer)
     display.py              the Tkinter app (QueensApp, launch) and TextDisplay
-  search.py                 the algorithms: greedyInitialState, minConflicts, hillClimbing, geneticAlgorithm
+  search.py                 LineCounter + the algorithms: greedyInitialization,
+                            minConflictsSearch, hillClimbingSearch, geneticAlgorithmSearch
   heuristics.py             the evaluation functions the algorithms minimise
   algorithms.py             glue: REGISTRY, CONFIGS, run(), solve()
   runner.py                 command-line entry point
@@ -192,94 +193,93 @@ touches the queens that actually moved or changed colour, which is what keeps N 
 
 ## 6. The algorithms
 
-All of them score a candidate square from three incremental counters rather than from the
-board. A queen at (row, col) lies on row `row`, on the `\` diagonal `row - col` and on the
-`/` diagonal `row + col`, so
+All three local searches share one small helper, `LineCounter` in `search.py`: three plain
+lists holding how many queens stand on each row, each `\` diagonal and each `/` diagonal.
+A queen at (row, col) lies on row `row`, on diagonal `row - col` and on anti-diagonal
+`row + col`, so the number of queens attacking a square is **three look-ups** rather than a
+loop over the board:
 
 ```
-conflicts(col, row) = rows[row] + diagonals[row-col] + antiDiagonals[row+col]
+attackers(col, row) = rows[row] + diagonals[row - col] + antiDiagonals[row + col]
 ```
 
-is O(1), and moving a queen updates six counters. `_LineCounters` in `search.py` keeps those
-three arrays twice: as plain lists (for O(1) single-square questions) and packed one byte
-per entry into three Python integers (for the "which row of this column is best" query —
-see §8).
+(the diagonal index is shifted by N − 1 so it is never negative). Moving a queen is one
+`remove()` and one `add()`, both O(1). `scoreColumn(col)` returns `attackers` for *every*
+row of one column as a list: because row r of column c sits at diagonal slot `r + (N-1-c)`
+and anti-diagonal slot `r + c`, two list slices line the three arrays up and one `zip`
+produces the whole column in O(N). `pickAtRandom` then chooses uniformly among the rows
+that achieve a given score — random tie-breaking matters, because always taking the first
+best row makes min-conflicts walk in circles.
 
-### greedyInitialState — a start state, not a solver
+### greedyInitialization — a start state, not a solver
 
-Builds the board column by column; each queen goes on a row with the fewest conflicts
-against the queens already placed, ties broken uniformly at random. It never revisits a
-column, so it normally finishes with a handful of conflicts left (4 after 10 000 placements
-in the profiled run) — that is exactly the point: it hands min-conflicts an almost-solved
-board.
+Builds the board column by column: for each column it scores **every** row with
+`scoreColumn`, then puts the queen on a row with the fewest conflicts against the queens
+already placed, ties broken uniformly at random. It never revisits a column, so it normally
+finishes with a handful of conflicts left (3 at N = 100, 4 at N = 1000 and N = 5000, 7 at
+N = 10 000, against 5939 on a random board of 5000) — that is exactly the point: it hands
+min-conflicts an almost-solved board.
 
-Row choice: first up to 24 uniformly random rows are tried, taking the first conflict-free
-one. Sampling rows uniformly and keeping only the conflict-free ones is rejection sampling,
-so the result is distributed exactly like a uniform choice among the conflict-free rows —
-the same thing a full scan would produce when the minimum is 0. Only if all 24 probes miss
-does it scan the column exactly. The probes are O(1) and succeed while the board is still
-mostly empty; the exact scan is O(N) and is only reached for the later columns.
-Complexity: O(N) expected per placement early, O(N) worst case per placement, so O(N²)
-worst case overall — in practice 0.22 s at N = 10 000.
+*Complexity:* one exact O(N) column scan per column, so **O(N²) overall** — and that, not
+the repairs, is what the greedy start costs: 11.7 s of the 11.5 s–12 s total at N = 10 000
+(see §8). Every queen is reported with `placement=True` on one list that is filled in place,
+so the GUI shows the board growing column by column.
 
-### minConflicts — the main algorithm
+### minConflictsSearch — the main algorithm
 
 ```
 repeat until no queen is attacked (or the budget runs out):
     pick a random ATTACKED queen
-    move it to the row of its own column with the fewest conflicts
+    lift it, score its column, move it to a row with the fewest conflicts
     (uniform tie-break, the current row included -> plateau moves)
 ```
 
-*Data structures.* `_LineCounters`; an `IndexedSet` of the attacked columns so "pick a random
-attacked queen" is O(1) and the loop never scans the board for work; and, per line, the
-**sum of the column indices** of the queens on it. That last one is the trick that keeps the
-attacked-set exact in O(1): when a queen leaves a line that now holds exactly one queen,
-that queen's column *is* the line's sum, so only it has to be re-examined; when a queen joins
-a line that now holds exactly two, the other one is the sum minus this column. Lines that
-keep two or more queens, or stay empty, cannot change anybody's status. Keeping a set of
-columns per line would need O(N) sets for the same information.
+*Per step:* the list of attacked columns is **recomputed from scratch** —
+`[col for col in range(n) if counts.isAttacked(col, state[col])]`, which is N calls to
+`isAttacked`, i.e. O(N) — and then the chosen column is scored with `scoreColumn`, another
+O(N). So a step is O(N) with two separate O(N) passes, and the attacked-list pass is the
+more expensive of the two in practice (§8). *Tie-breaking:* uniform among the
+minimum-conflict rows. *Stopping:* solved; or the step budget 100·N + 1000; or the time
+limit / Stop button.
 
-*Per step:* O(1) bookkeeping plus one O(N) column scan (a few hundred machine words in
-packed form). *Tie-breaking:* uniform among the minimum-conflict rows — always taking the
-first one makes the search cycle. *Stopping:* solved; or the step budget 100·N + 1000; or
-the time limit / Stop button.
+Plateau moves are deliberate: the queen's current row competes in the tie-break, so it may
+stay where it is or move to an equally bad row. That random sideways wandering is what gets
+the search off plateaus — and it is why the step budget is needed.
 
 *One escape hatch.* The rule above can deadlock, and on small boards it does. Conflicts are
 symmetric, so there are always at least two attacked queens; if **every** attacked queen is
 already on the best row of its own column, no choice the rule can make changes anything and
 the search spins until the budget runs out (with the escape switched off, 3 of 40 runs at
-N = 8 fail, with either start). So stalls are counted, and after
-`4 + 2 × (attacked queens)` iterations with nothing moving, the selected queen is sent to a
-uniformly random *other* row: one random-walk step, the standard noise used to escape local
-minima in this family of algorithms. On large boards it never fires — at N = 5000 the move
-and evaluation counts are identical with the escape switched off — and with it, 2400 runs
-over N = 4…40, 60, 100, 200 with both starts had zero failures (0 of 40 at N = 8).
+N = 8 fail, with either start). So idle iterations are counted, and once more than
+`4 + 2 × (attacked queens)` in a row have moved nothing, the chosen queen jumps to a
+uniformly random row: one random-walk step, the standard noise used to escape local minima
+in this family of algorithms. On large boards it effectively never fires — there are far too
+many attacked queens for all of them to be locally optimal.
 
-### hillClimbing — steepest ascent, sideways moves, random restarts
+### hillClimbingSearch — steepest ascent, sideways moves, random restarts
 
-Each step looks at **all** N·(N−1) single-queen moves and takes one of the best (uniform
-tie-break, implemented as weighted reservoir sampling across the columns so every tied move
-is equally likely). An improving move is always taken; if the best move is only equal, it is
-taken as a sideways move, up to 100 in a row; otherwise the board is a local minimum and the
-search restarts from a fresh random board (`problem.noteRestart()`). Each candidate costs
-O(1) and the number of attacking pairs is maintained incrementally, so a step is O(N²).
-*Stopping:* solved; 100 restarts; a per-attempt step budget of 20·N + 20·(sideways+1); or
-the time limit.
+Each step scores every column with `scoreColumn`, marks the queen's own row as "not a move",
+and collects **all** the best moves over the whole board; `rng.choice` then picks one of them
+uniformly. An improving move is always taken; if the best move only keeps the score equal it
+is taken as a sideways move, up to 100 in a row; otherwise the board is a local minimum and
+the search restarts from a fresh random board (`problem.noteRestart()`). The number of
+attacking pairs is maintained incrementally (`conflicts += bestDelta`). A step costs N
+column scans, i.e. **O(N²)**. *Stopping:* solved; 100 restarts; a per-attempt step budget of
+20·N + 20·(sideways+1); or the time limit.
 
 Practical only for small and medium N — three independent reasons: O(N²) per step; local
 minima, where steepest ascent's commitment to the best move leaves only a restart, and a
 restart throws away all progress; and the enormous plateaus of large boards, which only the
 sideways allowance can cross. The comparison caps it at N = 128, where it already costs
-1.3 million evaluations and 123 ms per solve against min-conflicts' 11 thousand and 1.1 ms.
+1.34 million evaluations and 149 ms per solve against min-conflicts' 23 thousand and 3.7 ms.
 
-### geneticAlgorithm
+### geneticAlgorithmSearch
 
 Individuals are complete boards (the state representation needs no encoding);
 fitness = N(N−1)/2 − attackingPairs, maximal exactly on a solution; tournament selection
 (size 3), single-point crossover, per-gene mutation (5 %) to a random row, elitism 2.
-The best individual of each generation is reported, so "moves" is the number of generations
-for this algorithm. O(populationSize × N) per generation. *Stopping:* maximal fitness;
+The best board of each generation is reported, so "moves" is the number of generations for
+this algorithm. O(populationSize × N) per generation. *Stopping:* maximal fitness;
 1000 generations; or the time limit.
 
 Practical for small N only, and the measurements below are blunt about it: 65 % at N = 8
@@ -295,7 +295,7 @@ result.
 special cases for n % 6 == 2 and n % 6 == 3; no solution exists for n = 2, 3). **It is not a
 search and no algorithm is allowed to call it.** It serves as a trusted oracle in the tests
 (verified for every n in 4…600 and for 1000, 10001, 100002, 100003) and as the yardstick in
-the table: it produces a 5000-queen solution in 0.24 ms, which is what "actually searching"
+the table: it produces a 5000-queen solution in 0.22 ms, which is what "actually searching"
 is being measured against.
 
 ---
@@ -320,55 +320,55 @@ time limit 10 s.
 ### `--compare --sizes 8 16 32 64 128 --runs 20 --timeout 10 --seed 0`
 
 ```
-   N  Configuration                                  Solved  Success %  Mean time  Mean moves  Mean placements  Mean evaluations  Mean restarts
-   8  Min-conflicts [random start]                    20/20       100%     240 us          24                0               326              0
-   8  Min-conflicts [greedy start]                    20/20       100%     411 us          42                8               672              0
-   8  Hill climbing (random restarts)                 20/20       100%     534 us          33                0             1,869              0
-   8  Genetic algorithm                               13/20        65%   112.8 ms         134                0            13,354              0
-   8  Known solution (formula baseline, no search)      1/1       100%      52 us           0                0                 0              0
-  16  Min-conflicts [random start]                    20/20       100%     480 us          68                0             1,626              0
-  16  Min-conflicts [greedy start]                    20/20       100%     412 us          44               16             1,245              0
-  16  Hill climbing (random restarts)                 20/20       100%     1.1 ms          32                0             7,645              0
-  16  Genetic algorithm                               13/20        65%   285.8 ms         229                0            22,892              0
-  16  Known solution (formula baseline, no search)      1/1       100%       8 us           0                0                 0              0
-  32  Min-conflicts [random start]                    20/20       100%     453 us          66                0             2,536              0
-  32  Min-conflicts [greedy start]                    20/20       100%     446 us          41               32             2,184              0
-  32  Hill climbing (random restarts)                 20/20       100%     5.1 ms          42                0            41,913              0
-  32  Genetic algorithm                                1/20         5%   364.8 ms         215                0            21,500              0
-  32  Known solution (formula baseline, no search)      1/1       100%       9 us           0                0                 0              0
-  64  Min-conflicts [random start]                    20/20       100%     721 us          95                0             6,662              0
-  64  Min-conflicts [greedy start]                    20/20       100%     641 us          43               64             4,338              0
-  64  Hill climbing (random restarts)                 20/20       100%    19.9 ms          51                0           207,447              0
-  64  Genetic algorithm                                0/20         0%          -           -                -                 -              -
-  64  Known solution (formula baseline, no search)      1/1       100%       7 us           0                0                 0              0
- 128  Min-conflicts [random start]                    20/20       100%     1.3 ms         153                0            20,390              0
- 128  Min-conflicts [greedy start]                    20/20       100%     1.1 ms          54              128            10,917              0
- 128  Hill climbing (random restarts)                 20/20       100%   123.0 ms          81                0         1,311,860              0
- 128  Genetic algorithm                     (skipped: above cap)          -          -           -                -                 -
- 128  Known solution (formula baseline, no search)      1/1       100%      13 us           0                0                 0              0
+  N  Configuration                                  Solved  Success %  Mean time  Mean moves  Mean placements  Mean evaluations  Mean restarts
+  8  Min-conflicts [random start]                    20/20       100%     330 us          33                0               527              0
+  8  Min-conflicts [greedy start]                    20/20       100%     301 us          29                8               526              0
+  8  Hill climbing (random restarts)                 20/20       100%     485 us          30                0             1,684              0
+  8  Genetic algorithm                               13/20        65%   114.0 ms         134                0            13,354              0
+  8  Known solution (formula baseline, no search)      1/1       100%      12 us           0                0                 0              0
+ 16  Min-conflicts [random start]                    20/20       100%     613 us          66                0             1,622              0
+ 16  Min-conflicts [greedy start]                    20/20       100%     583 us          52               16             1,695              0
+ 16  Hill climbing (random restarts)                 20/20       100%     1.5 ms          37                0             8,881              0
+ 16  Genetic algorithm                               13/20        65%   263.8 ms         229                0            22,892              0
+ 16  Known solution (formula baseline, no search)      1/1       100%       7 us           0                0                 0              0
+ 32  Min-conflicts [random start]                    20/20       100%     1.0 ms          83                0             3,296              0
+ 32  Min-conflicts [greedy start]                    20/20       100%     682 us          37               32             2,552              0
+ 32  Hill climbing (random restarts)                 20/20       100%     5.2 ms          40                0            40,177              0
+ 32  Genetic algorithm                                1/20         5%   357.4 ms         215                0            21,500              0
+ 32  Known solution (formula baseline, no search)      1/1       100%       7 us           0                0                 0              0
+ 64  Min-conflicts [random start]                    20/20       100%     1.8 ms          98                0             6,861              0
+ 64  Min-conflicts [greedy start]                    20/20       100%     1.8 ms          62               64             8,733              0
+ 64  Hill climbing (random restarts)                 20/20       100%    21.7 ms          48                0           192,327              0
+ 64  Genetic algorithm                                0/20         0%          -           -                -                 -              -
+ 64  Known solution (formula baseline, no search)      1/1       100%       6 us           0                0                 0              0
+ 128  Min-conflicts [random start]                   20/20       100%     5.3 ms         152                0            20,141              0
+ 128  Min-conflicts [greedy start]                   20/20       100%     3.7 ms          45              128            22,522              0
+ 128  Hill climbing (random restarts)                20/20       100%   149.4 ms          82                0         1,341,121              0
+ 128  Genetic algorithm                    (skipped: above cap)          -          -           -                -                 -
+ 128  Known solution (formula baseline, no search)     1/1       100%       9 us           0                0                 0              0
 ```
 
 ### `--compare --sizes 256 512 1000 2000 5000 --runs 5 --timeout 10 --seed 0`
 
 ```
    N  Configuration                                  Solved  Success %  Mean time  Mean moves  Mean placements  Mean evaluations  Mean restarts
- 256  Min-conflicts [random start]                      5/5       100%     2.5 ms         229                0            59,136              0
- 256  Min-conflicts [greedy start]                      5/5       100%     2.5 ms          79              256            33,425              0
- 512  Min-conflicts [random start]                      5/5       100%     6.6 ms         424                0           218,317              0
- 512  Min-conflicts [greedy start]                      5/5       100%     4.7 ms          57              512            76,290              0
-1000  Min-conflicts [random start]                      5/5       100%    14.3 ms         702                0           703,600              0
-1000  Min-conflicts [greedy start]                      5/5       100%     8.9 ms          66            1,000           235,194              0
-2000  Min-conflicts [random start]                      5/5       100%    34.3 ms       1,320                0         2,642,000              0
-2000  Min-conflicts [greedy start]                      5/5       100%    22.0 ms          58            2,000           807,785              0
-5000  Min-conflicts [random start]                      5/5       100%   167.3 ms       3,186                0        15,932,000              0
-5000  Min-conflicts [greedy start]                      5/5       100%    99.2 ms          30            5,000         4,311,029              0
+ 256  Min-conflicts [random start]                      5/5       100%    15.1 ms         219                0            56,474              0
+ 256  Min-conflicts [greedy start]                      5/5       100%     9.5 ms          35              256            74,701              0
+ 512  Min-conflicts [random start]                      5/5       100%    61.8 ms         398                0           204,698              0
+ 512  Min-conflicts [greedy start]                      5/5       100%    37.5 ms          56              512           291,430              0
+1000  Min-conflicts [random start]                      5/5       100%   197.3 ms         696                0           697,000              0
+1000  Min-conflicts [greedy start]                      5/5       100%   132.5 ms          69            1,000         1,069,000              0
+2000  Min-conflicts [random start]                      5/5       100%   741.4 ms       1,341                0         2,684,400              0
+2000  Min-conflicts [greedy start]                      5/5       100%   459.2 ms          64            2,000         4,128,800              0
+5000  Min-conflicts [random start]                      5/5       100%    4.386 s       3,157                0        15,785,000              0
+5000  Min-conflicts [greedy start]                      5/5       100%    2.717 s          72            5,000        25,360,000              0
  ...  Hill climbing / Genetic algorithm   (skipped: above cap at every one of these sizes)
- ...  Known solution: 1/1, 100%, 17 us (256) .. 240 us (5000), 0 moves
+ ...  Known solution: 1/1, 100%, 17 us (256) .. 218 us (5000), 0 moves
 ```
 
-Beyond the two commanded runs, at **N = 10 000** (CLI only; the window caps N at 2000),
-three seeds each: random start 0.60 s mean (6219 moves), greedy start 0.34 s mean
-(42 moves), of which 0.22 s is the greedy placement itself and 0.11 s the repair.
+Beyond the two commanded runs, at **N = 10 000** (CLI only; the window caps N at 2000), two
+seeds each: random start 18.7 s mean (6280 moves), greedy start 11.5 s mean (68 moves), of
+which 11.7 s is the greedy placement pass itself and 0.26 s the repair.
 
 **Nothing timed out and nothing failed in either experiment**, except the genetic algorithm,
 which is an honest failure rather than a timeout: it exhausts its 1000 generations (in well
@@ -380,24 +380,32 @@ under the 10 s limit) without reaching maximal fitness — 7 of 20 runs at N = 8
 * **Both starts solve every board, at every size tested, every time.** The claim worth
   testing was never "does min-conflicts find a solution" but "how much work does it need",
   and the start state decides that.
-* **The greedy start costs more per board but buys far more.** At N = 5000 it needs
-  **30 moves on average against 3186** — a 100× reduction in repair work — and finishes in
-  99 ms against 167 ms. The crossover is around N = 256–512: below it the greedy pass costs
-  more than the repairs it saves (at N = 8 the random start is actually ~1.7× faster),
-  above it the gap widens with N.
+* **The greedy start is the better start at every size measured here**, though never by a
+  wide margin in time: 301 µs against 330 µs at N = 8, 3.7 ms against 5.3 ms at N = 128,
+  2.72 s against 4.39 s at N = 5000 — roughly a third faster at the top end, and never
+  slower by more than noise.
 * **The move count is where the two starts really separate.** Random-start moves grow
-  roughly linearly in N (24 → 3186 from N = 8 to N = 5000, ≈ 0.64·N); greedy-start moves
-  stay essentially flat (24 → 30), because the greedy pass leaves only a handful of
-  conflicts no matter how big the board is. Time still grows for both, because each repair
-  costs O(N) and the greedy pass itself is the dominant term.
-* **Evaluations are the fairest measure of effort** and show the same story amplified: at
-  N = 5000, 15.9 million for the random start against 4.3 million for the greedy one.
+  roughly linearly in N (33 → 3157 from N = 8 to N = 5000, ≈ 0.63·N); greedy-start moves
+  stay essentially flat (29 → 72), because the greedy pass leaves only a handful of
+  conflicts no matter how big the board is. At N = 10 000 it is 6280 against 68 — a factor
+  of 90.
+* **But the greedy start now pays for those saved moves in evaluations**, and above
+  N ≈ 256 it pays *more* than the random start: 25.4 million against 15.8 million at
+  N = 5000. That is the price of scanning every row of every column exactly — N² = 25
+  million candidate squares for the placement pass alone — where the repairs only score one
+  column per step. Wall-clock still favours greedy, because an evaluation inside
+  `scoreColumn` (a `zip` over three lists) is much cheaper than an iteration of the repair
+  loop, which recomputes the whole attacked-column list first.
+* **Time grows faster than linearly for both starts.** Random: 15.1 ms → 4.39 s from
+  N = 256 to N = 5000, a factor of 290 for 20× the board, because the number of repairs
+  grows with N *and* each repair costs O(N). Greedy: 9.5 ms → 2.72 s, the same factor,
+  because its O(N²) placement pass dominates everything else.
 * **Hill climbing solves everything it is allowed to attempt** (up to N = 128) but pays
-  O(N²) per step: 1.3 million evaluations and 123 ms at N = 128, where min-conflicts needs
-  11 thousand and 1.1 ms — a factor of 100 in both, and it grows.
+  O(N²) per *step*: 1.34 million evaluations and 149 ms at N = 128, where min-conflicts
+  needs 23 thousand and 3.7 ms — a factor of 40–60 in both, and it grows.
 * **The genetic algorithm stops working early** — 65 % at N = 8/16, 5 % at N = 32, 0 % at
   N = 64 with these standard parameters.
-* **And the formula baseline is a useful humility check:** 0.24 ms for a 5000-queen board
+* **And the formula baseline is a useful humility check:** 0.22 ms for a 5000-queen board
   with no search at all. Local search is interesting here because it *generalises* (give it
   a partial board, a user-made board, extra constraints and it still works), not because it
   is the fastest way to answer this particular question.
@@ -406,53 +414,70 @@ under the 10 s limit) without reaching maximal fitness — 7 of 20 runs at N = 8
 
 ## 8. Implementation notes (for comparing against another implementation)
 
-**Where the time goes.** `cProfile` at N = 10 000, greedy start (0.36 s total):
+**Where the time goes.** `cProfile` on min-conflicts at N = 5000, seed 1, sorted by own
+time. (cProfile roughly triples the runtime — the real wall-clock for these two runs is
+4.4 s and 2.7 s — so read the proportions, not the absolute seconds.)
 
-```
-ncalls  tottime  function
- 20064    0.217  _LineCounters.add       10 000 greedy placements + 10 000 to seed the
-                                         repair + the moves; three packed-integer
-                                         updates each
- 81314    0.046  random.randrange        mostly the greedy pass's random row probes
- 16654    0.043  bytes.count             inside minimumRows
-     1    0.033  greedyInitialState      its own loop
-  1678    0.029  minimumRows             only 1678 exact column scans in the whole run:
-                                         the random probes covered the other 8300+ columns
-  1678    0.018  int.to_bytes
-```
+*Random start — 3121 moves, 11.9 s under the profiler:*
 
-Two things are worth copying and one is worth knowing about:
+| ncalls | tottime | function |
+|---|---|---|
+| 15,620,000 | 4.00 s | `LineCounter.isAttacked` (cumulative 7.08 s, it calls `attackers`) |
+| 1 | 3.24 s | `minConflictsSearch` itself — the list comprehension that rebuilds `attacked` |
+| 15,620,000 | 3.09 s | `LineCounter.attackers` |
+| 3,123 | 0.81 s | `LineCounter.scoreColumn` |
+| 3,123 | 0.54 s | `pickAtRandom` |
+| 3,123 | 0.22 s | `min` |
 
-1. **The incremental counters.** Without them, scoring one candidate move is O(N) and a
-   min-conflicts step is O(N²); with them a step is O(N). This is the single biggest factor
-   and it is the difference between N = 200 and N = 10 000 being reachable.
-2. **Packing the counters into Python integers.** The conflict count of every row of column
-   `c` is `rows[r] + diagonals[r-c+n-1] + anti[r+c]`. If each counter array is also held as
-   a big integer with one byte per entry, that whole N-element vector is two shifts and two
-   big-integer additions — the diagonal arrays only need shifting into place — and the
-   minimum plus a uniformly random argmin come out of `bytes.find/count/index`, which are C
-   loops. Measured at N = 10 000: **50 µs per query instead of 950 µs** for the obvious
-   list-comprehension version (`[r+d+a for r,d,a in zip(...)]`, `min`, collect argmins) —
-   about 19×, and the reason N = 10 000 takes 0.6 s instead of 10 s. A random argmin is
-   found by halving the range with `bytes.count` rather than counting prefixes from 0
-   (12 µs instead of 82 µs at N = 10 000).
-   The packing is only valid while every counter stays below 85 (three of them must not sum
-   past 255 and carry into the next byte); a counter above that switches the query to an
-   exact list-based path, so a pathological board (e.g. a user putting 300 queens on one row
-   in the GUI) stays correct, just slower.
-3. **What now limits N.** The profile says the remaining hot spot is `_LineCounters.add`:
-   maintaining the packed integers costs O(N/8) bytes per update, so a move costs ~10 µs at
-   N = 10 000 and the greedy pass (N placements) is O(N²/8) byte operations — 0.22 s of the
-   0.34 s greedy run. That is the next thing to attack. Rebuilding the packed integers on
-   demand instead (`int.from_bytes(bytes(array))`) was measured and is **worse** (340 µs per
-   rebuild at N = 10 000); a `bytearray` mirror would make updates O(1) but cannot store a
-   count above 255 at all, so it would need a separate overflow path. Beyond that, memory
-   is the next wall: six Python lists of length ~2N plus three integers of N bytes.
-4. **Other things that measurably helped.** Binding methods and lists to locals before the
-   inner loop; an `IndexedSet` instead of a Python `set` for the attacked columns (a set
-   cannot hand out a uniformly random member in O(1)); maintaining the attacked set with
-   per-line column *sums* instead of per-line column sets; and only ever calling
-   `problem.report()` when a queen actually changed row.
+*Greedy start — 29 moves, 2.6 s under the profiler:*
+
+| ncalls | tottime | function |
+|---|---|---|
+| 5,029 | 1.19 s | `LineCounter.scoreColumn` |
+| 5,029 | 1.00 s | `pickAtRandom` |
+| 5,029 | 0.37 s | `min` |
+| 150,000 | 0.04 s | `LineCounter.isAttacked` |
+
+In plain words, the two starts are slow for two *different* reasons:
+
+1. **With the random start, finding the work costs more than doing it.** Every iteration
+   recomputes which columns are attacked, and that is N calls to `isAttacked` — 3124
+   iterations × 5000 columns = 15.6 million calls, about 85 % of the run. Scoring the one
+   column that was chosen (`scoreColumn` + `pickAtRandom` + `min`) is only ~13 %. Both
+   passes are O(N), but the attacked-list pass pays a Python method call per column while
+   `scoreColumn` does its O(N) work inside one `zip` comprehension, which is several times
+   cheaper per element.
+2. **With the greedy start, the placement pass is the whole run.** It calls `scoreColumn`
+   once per column — 5000 exact O(N) scans, so O(N²) — and only 29 repairs follow. 2.6 of
+   the 2.6 s profiled seconds are the greedy pass; `isAttacked` barely registers because
+   there are only ~30 iterations of the repair loop.
+
+**How it could be made faster** (in the order a profile suggests):
+
+* **Keep the attacked columns incrementally** instead of recomputing them. A moved queen
+  only changes the status of queens sharing one of its six lines, so the set can be
+  maintained in O(1) per move; that removes the dominant 85 % of the random-start run
+  outright and turns a step from two O(N) passes into one.
+* **Pack the three counter lists into big integers**, one byte per entry, so that a whole
+  column is scored with two shifts and two big-integer additions and the minimum comes out
+  of `bytes.find`/`bytes.count` — C loops instead of a Python `zip`.
+* **Probe random rows in the greedy start** before falling back to the exact scan: while
+  the board is still mostly empty, a handful of uniformly random rows will hit a
+  conflict-free one, and keeping only conflict-free rows is rejection sampling, so the
+  result has exactly the same distribution as the exact scan whenever the minimum is 0.
+  That is what turns the placement pass from O(N²) into roughly O(N) for most columns.
+
+**The trade-off, measured.** An earlier version of this project did all three of those
+things. On this machine it solved **N = 10 000 in 0.60 s from the random start and 0.34 s
+from the greedy start**, against **18.7 s and 11.5 s** for the code here — about **30 times
+faster**. It was also substantially harder to read: 239 lines of counter machinery and
+containers (byte-packed mirrors of every array, a guard for the case where one line holds
+enough queens to overflow a byte, a binary search over `bytes.count` to pick a random
+argmin, an index-plus-list set for O(1) random choice, and per-line column *sums* so the
+attacked set could be repaired in O(1)) against the 60 lines of `LineCounter` and
+`pickAtRandom` here — 735 lines of `search.py` against 339. For a reference
+implementation meant to be read next to the course material, the simple version is the
+better default; the fast version is the right answer if N must go past ~20 000.
 
 **Reproducibility.** `(algorithm, N, start, seed)` determines a run completely: every random
 decision in every algorithm comes out of `problem.rng`, and `tests.py` asserts that two runs
@@ -473,11 +498,18 @@ that calls neither cannot be stopped.
 * **No backtracking / CSP search is implemented**, so the comparison is local-search
   against local-search, not local-search against a complete method. A forward-checking
   backtracker with MRV would be the natural next column in the table.
+* **What limits N is the per-step O(N) work, not memory.** Every repair step makes two O(N)
+  passes (rebuild the attacked-column list, then score one column), and the greedy start
+  scans every row of every column, which is O(N²) on its own. That puts N = 5000 at a few
+  seconds and N = 10 000 at 11–19 s; N = 50 000 is out of reach without the optimisations
+  listed in §8. Memory is not the constraint — three lists of about 2N integers.
 * **Hill climbing is capped at N = 128 and the GA at N = 64** in `--compare` (`--all-sizes`
   lifts the caps, slowly). The GA is only useful at small N with these parameters, and no
   parameter sweep was run.
 * **The window caps N at 2000.** Above that, drawing one item per queen stops being the
-  right technique; the CLI has no such cap and has been run at N = 10 000.
+  right technique; the CLI has no such cap and has been run at N = 10 000. At N = 2000 a
+  run in the window takes under a second, so the whole animation is over quickly unless the
+  speed slider is turned up.
 * **At speed 0 the animation is a ~30 fps sample**, not every move (§5). The counters stay
   exact.
 * **The live graph samples at frame rate**, so its points are the boards that were drawn,

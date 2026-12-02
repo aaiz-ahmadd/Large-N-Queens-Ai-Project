@@ -436,14 +436,22 @@ def testMinConflictsFromBoard():
         assert result['status'] == 'solved', (junk, result['status'], result['message'])
         assert board.isSolution(result['state'], 4)
     # and the same board handed straight to the algorithm
-    state = search.minConflicts(buildProblem(4, seed=2), [0, 1, 2, 3, 9, 9])
+    state = search.minConflictsSearch(buildProblem(4, seed=2), [0, 1, 2, 3, 9, 9])
     assert board.isSolution(state, 4), state
+
+
+def testSearchAliases():
+    """The short names at the bottom of search.py point at the real functions."""
+    assert search.mc is search.minConflictsSearch
+    assert search.hc is search.hillClimbingSearch
+    assert search.ga is search.geneticAlgorithmSearch
+    assert search.greedy is search.greedyInitialization
 
 
 def testGreedyPlacement():
     for n in (8, 50, 300):
         problem = buildProblem(n, seed=5)
-        state = search.greedyInitialState(problem)
+        state = search.greedyInitialization(problem)
         assert len(state) == n and None not in state
         assert problem.stats()['placements'] == n
         # it is a greedy pass, not a solver: it may leave conflicts, but it
@@ -453,7 +461,7 @@ def testGreedyPlacement():
         assert greedyPairs <= randomPairs, (n, greedyPairs, randomPairs)
     # every queen sits on a least-conflicting row given the ones before it
     problem = buildProblem(40, seed=1)
-    state = search.greedyInitialState(problem)
+    state = search.greedyInitialization(problem)
     for col in range(1, 40):
         partial = state[:col] + [None] * (40 - col)
         chosen = board.conflictsAt(partial, col, state[col])
@@ -505,6 +513,7 @@ TESTS = [
     testMinConflictsRandomStart,
     testMinConflictsGreedyStart,
     testMinConflictsFromBoard,
+    testSearchAliases,
     testGreedyPlacement,
     testHillClimbing,
     testGeneticAlgorithm,
