@@ -145,9 +145,10 @@ def minConflictsSearch(problem, initialState=None, maxSteps=None):
 
     Gives up (returns None) after maxSteps iterations; default 100*N + 1000.
 
-    One escape hatch: if many iterations in a row move nothing (every attacked
-    queen is already on the best row of its own column), the chosen queen jumps
-    to a random row. Without it a few small boards (N = 8) get stuck for good.
+    One escape hatch: if many iterations in a row get nowhere - no drop in the
+    number of attacked queens and no queen reaching a safe row - the chosen
+    queen jumps to a random other row. Without it small boards do get stuck:
+    N = 6 can shuffle the same five boards until the step budget runs out.
     """
     n = problem.n
     if n in (2, 3):
@@ -164,7 +165,8 @@ def minConflictsSearch(problem, initialState=None, maxSteps=None):
         maxSteps = 100 * n + 1000
 
     counts = LineCounter(n, state)
-    idle = 0                                   # iterations in a row that moved nothing
+    idle = 0                                   # iterations in a row that got nowhere
+    previous = n + 1                           # attacked queens one iteration ago
     for step in range(maxSteps):
         problem.checkpoint()
 
@@ -179,7 +181,9 @@ def minConflictsSearch(problem, initialState=None, maxSteps=None):
         problem.countEvaluations(n)
 
         if idle > 4 + 2 * len(attacked):       # the escape hatch
-            newRow = rng.randrange(n)
+            newRow = rng.randrange(n - 1)      # a random row, but not the one it is on
+            if newRow >= oldRow:
+                newRow += 1
             idle = 0
         else:
             newRow = pickAtRandom(problem, scores, min(scores))
@@ -188,9 +192,15 @@ def minConflictsSearch(problem, initialState=None, maxSteps=None):
         if newRow != oldRow:
             state[col] = newRow
             problem.report(state)
+        # "Getting somewhere" means fewer queens under attack than last time, or
+        # this queen landing on a row nothing attacks. Counting moves instead
+        # would never trigger the hatch: a board can shuffle the same queens
+        # between the same few rows for ever without improving.
+        if len(attacked) < previous or scores[newRow] == 0:
             idle = 0
         else:
             idle += 1
+        previous = len(attacked)
     return None
 
 
@@ -299,6 +309,7 @@ def geneticAlgorithmSearch(problem, populationSize=100, maxGenerations=None,
         return [0]
 
     best = n * (n - 1) // 2                            # fitness of a solution
+    elitism = max(0, min(elitism, populationSize - 1))  # leave room for a child
     population = [problem.randomState() for _ in range(populationSize)]
 
     def fitnessOf(individual):
