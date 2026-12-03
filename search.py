@@ -145,10 +145,15 @@ def minConflictsSearch(problem, initialState=None, maxSteps=None):
 
     Gives up (returns None) after maxSteps iterations; default 100*N + 1000.
 
-    One escape hatch: if many iterations in a row get nowhere - no drop in the
-    number of attacked queens and no queen reaching a safe row - the chosen
-    queen jumps to a random other row. Without it small boards do get stuck:
-    N = 6 can shuffle the same five boards until the step budget runs out.
+    Two escape hatches, because small boards really do get stuck - N = 6 can
+    shuffle the same five boards until the step budget runs out:
+
+      * if many iterations in a row get nowhere - no drop in the number of
+        attacked queens and no queen reaching a safe row - the chosen queen
+        jumps to a random other row (one random-walk step);
+      * if 50 + 5*N iterations pass without ever seeing fewer queens under
+        attack than before, the search is circling a region it cannot leave,
+        so it restarts from a fresh random board (problem.noteRestart()).
     """
     n = problem.n
     if n in (2, 3):
@@ -167,12 +172,24 @@ def minConflictsSearch(problem, initialState=None, maxSteps=None):
     counts = LineCounter(n, state)
     idle = 0                                   # iterations in a row that got nowhere
     previous = n + 1                           # attacked queens one iteration ago
+    fewest = n + 1                             # fewest attacked queens since the last start
+    lastGain = 0                               # the iteration that reached 'fewest'
+    patience = 50 + 5 * n                      # iterations without a new 'fewest' = going in circles
     for step in range(maxSteps):
         problem.checkpoint()
 
         attacked = [col for col in range(n) if counts.isAttacked(col, state[col])]
         if not attacked:
             return state
+        if len(attacked) < fewest:
+            fewest, lastGain = len(attacked), step
+        elif step - lastGain > patience:       # going in circles: start again
+            problem.noteRestart()
+            state[:] = problem.randomState()
+            counts = LineCounter(n, state)
+            problem.report(state)
+            fewest, lastGain, idle = n + 1, step, 0
+            continue
 
         col = rng.choice(attacked)
         oldRow = state[col]
@@ -282,7 +299,7 @@ def hillClimbingSearch(problem, sidewaysLimit=100, maxRestarts=None):
 # Genetic algorithm
 # ----------------------------------------------------------------------
 def geneticAlgorithmSearch(problem, populationSize=100, maxGenerations=None,
-                           mutationRate=0.05, tournamentSize=3, elitism=2):
+                           mutationRate=None, tournamentSize=3, elitism=2):
     """
     A genetic algorithm over complete boards (the course's 8-queens example,
     for any N).
@@ -291,7 +308,8 @@ def geneticAlgorithmSearch(problem, populationSize=100, maxGenerations=None,
         fitness      N(N-1)/2 - attackingPairs; maximal exactly on a solution
         selection    tournament: the fittest of 'tournamentSize' random boards
         crossover    one cut point: child = parentA[:cut] + parentB[cut:]
-        mutation     every gene jumps to a random row with probability mutationRate
+        mutation     every gene jumps to a random row with probability
+                     mutationRate (default 1/N, so about one gene per child)
         elitism      the best 'elitism' boards are copied unchanged
 
     The best board of each generation is reported, so 'moves' counts generations.
@@ -302,6 +320,8 @@ def geneticAlgorithmSearch(problem, populationSize=100, maxGenerations=None,
         return None
     problem.setPhase("Genetic algorithm")
     rng = problem.rng
+    if mutationRate is None:
+        mutationRate = 1.0 / n                         # about one mutated gene per child
     if maxGenerations is None:
         maxGenerations = DEFAULT_GENERATIONS
     if n == 1:

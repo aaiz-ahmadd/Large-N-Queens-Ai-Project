@@ -37,6 +37,7 @@ HOW THE LIVE VIEW WORKS
 """
 
 import queue
+import sys
 import threading
 import time
 import tkinter as tk
@@ -49,6 +50,11 @@ from .util import clamp, downsample
 # Colours ---------------------------------------------------------------
 BACKGROUND = '#20262b'
 PANEL_TEXT = '#e9edf0'
+DISABLED_TEXT = '#8f9aa2'     # readable, but clearly dimmer than PANEL_TEXT
+FIELD = '#171c20'            # entry / drop-down / slider trough
+BUTTON = '#39424a'
+BUTTON_HOVER = '#4b5761'
+BUTTON_OFF = '#2a3138'
 LIGHT_SQUARE = '#efe3c3'
 DARK_SQUARE = '#c19a6b'
 PLAIN_SQUARE = '#e8dcbd'
@@ -74,7 +80,19 @@ GRAPH_POINTS = 300          # the live graph is downsampled to this many points
 POLL_MS = 33                # ~30 frames per second
 PRESET_SIZES = (8, 16, 50, 100, 500, 1000)
 MAX_N = 2000
-SPEED_MAX_MS = 500
+SPEED_MAX_MS = 500          # slowest speed: 500 ms of sleep per step
+SPEED_DEFAULT_MS = 120
+
+
+def positionToMs(position):
+    """Slider position 0 (slowest) .. 100 (fastest) -> sleep per step in ms.
+    Squared, so the fast end of the slider has fine steps (100 = no sleep)."""
+    return int(round(SPEED_MAX_MS * (1.0 - position / 100.0) ** 2))
+
+
+def msToPosition(milliseconds):
+    """The inverse of positionToMs (used to put the thumb in the right place)."""
+    return 100.0 * (1.0 - (clamp(milliseconds, 0, SPEED_MAX_MS) / SPEED_MAX_MS) ** 0.5)
 
 
 def _trim(value):
@@ -99,6 +117,9 @@ class QueensApp:
         self.registry = registry
         self.runFunc = runFunc
         self.root = root if root is not None else tk.Tk()
+        # Pure-Python worker + default 5 ms switch interval => every Tk call can
+        # wait 5 ms for the GIL.
+        sys.setswitchinterval(0.0001)
         self.root.title("Large N-Queens")
         self.root.configure(bg=BACKGROUND)
         self.root.minsize(980, 740)
@@ -147,15 +168,41 @@ class QueensApp:
     # ==================================================================
     def _buildWidgets(self, algorithm, start, seed, timeout):
         style = ttk.Style(self.root)
-        # On macOS the native theme ignores background colours on buttons, so
-        # only labels and frames are tinted - ttk buttons keep the system look.
-        for name in ('TFrame', 'TLabelframe', 'TLabel', 'TCheckbutton', 'TRadiobutton'):
-            style.configure(name, background=BACKGROUND)
-        style.configure('TLabel', foreground=PANEL_TEXT)
+        # 'clam' is the one built-in theme that obeys our colours on every OS.
+        style.theme_use('clam')
+        style.configure('.', background=BACKGROUND, foreground=PANEL_TEXT,
+                        fieldbackground=FIELD, bordercolor=GRAPH_GRID,
+                        lightcolor=BUTTON, darkcolor=BUTTON, troughcolor=FIELD,
+                        focuscolor=BACKGROUND, insertcolor=PANEL_TEXT,
+                        selectbackground=BUTTON_HOVER, selectforeground=PANEL_TEXT)
+        style.map('.', foreground=[('disabled', DISABLED_TEXT)])
+        style.configure('TLabelframe', bordercolor=GRAPH_GRID)
         style.configure('TLabelframe.Label', background=BACKGROUND, foreground=PANEL_TEXT)
-        style.configure('TCheckbutton', foreground=PANEL_TEXT)
+        style.configure('TButton', background=BUTTON, foreground=PANEL_TEXT,
+                        padding=(6, 3), anchor='center')
+        style.map('TButton',
+                  background=[('disabled', BUTTON_OFF), ('pressed', BUTTON_HOVER),
+                              ('active', BUTTON_HOVER)])
+        for name in ('TEntry', 'TSpinbox', 'TCombobox'):
+            style.configure(name, fieldbackground=FIELD, foreground=PANEL_TEXT,
+                            arrowcolor=PANEL_TEXT, padding=2)
+        style.map('TEntry', fieldbackground=[('disabled', BUTTON_OFF)])
+        style.map('TSpinbox', fieldbackground=[('disabled', BUTTON_OFF)],
+                  arrowcolor=[('disabled', DISABLED_TEXT)])
+        style.map('TCombobox', fieldbackground=[('disabled', BUTTON_OFF), ('readonly', FIELD)],
+                  foreground=[('disabled', DISABLED_TEXT), ('readonly', PANEL_TEXT)],
+                  arrowcolor=[('disabled', DISABLED_TEXT)])
+        style.configure('TScale', background=BUTTON_HOVER, troughcolor=FIELD, bordercolor=FIELD)
+        style.map('TScale', background=[('disabled', BUTTON_OFF)])
+        style.configure('TCheckbutton', background=BACKGROUND, foreground=PANEL_TEXT,
+                        indicatorbackground=FIELD, indicatorforeground=PANEL_TEXT)
+        style.map('TCheckbutton', indicatorbackground=[('selected', HIGHLIGHT)])
         style.configure('Status.TLabel', font=('Menlo', 10), foreground=PANEL_TEXT)
-        style.configure('Message.TLabel', font=('Helvetica', 11), foreground='#f4c430')
+        style.configure('Message.TLabel', font=('Helvetica', 11), foreground=HIGHLIGHT)
+        self.root.option_add('*TCombobox*Listbox.background', FIELD)
+        self.root.option_add('*TCombobox*Listbox.foreground', PANEL_TEXT)
+        self.root.option_add('*TCombobox*Listbox.selectBackground', BUTTON_HOVER)
+        self.root.option_add('*TCombobox*Listbox.selectForeground', PANEL_TEXT)
 
         container = ttk.Frame(self.root, padding=5)
         container.pack(fill='both', expand=True)
@@ -280,15 +327,17 @@ class QueensApp:
                                       command=self.onShowKnown)
         self.knownButton.pack(fill='x', pady=(2, 0))
 
-        self.speedVar = tk.DoubleVar(value=120.0)
+        self.speedVar = tk.DoubleVar(value=float(SPEED_DEFAULT_MS))   # sleep per step, ms
+        self.speedPos = tk.DoubleVar(value=msToPosition(SPEED_DEFAULT_MS))  # the thumb
         speedRow = ttk.Frame(frame)
         speedRow.pack(fill='x', pady=(4, 0))
         ttk.Label(speedRow, text="Speed").pack(side='left')
         self.speedLabel = ttk.Label(speedRow, text="", width=12, anchor='e')
         self.speedLabel.pack(side='right')
-        self.speedSlider = ttk.Scale(frame, from_=SPEED_MAX_MS, to=0,
-                                     orient='horizontal', variable=self.speedVar,
-                                     command=self._onSpeed)
+        self.speedSlider = ttk.Scale(frame, from_=0, to=100, orient='horizontal',
+                                     variable=self.speedPos,
+                                     command=self._onSpeedSlider)
+        self.speedSlider.bind('<Button-1>', self._onSpeedClick)
         self.speedSlider.pack(fill='x')
         self._onSpeed(None)
 
@@ -305,7 +354,7 @@ class QueensApp:
                                      justify='left', anchor='nw')
         self.statusLabel.pack(fill='x')
         self.graph = tk.Canvas(frame, width=GRAPH_WIDTH, height=GRAPH_HEIGHT,
-                               bg='#171c20', highlightthickness=1,
+                               bg=FIELD, highlightthickness=1,
                                highlightbackground=GRAPH_GRID)
         self.graph.pack(pady=(4, 0))
 
@@ -507,6 +556,8 @@ class QueensApp:
         phase = problem.phase if problem is not None else 'idle'
         if self.running:
             elapsed = time.perf_counter() - self._runStarted
+            if self.problem is not None:
+                elapsed -= self.problem.excused
         else:
             elapsed = self._lastElapsed
         lines = [
@@ -547,7 +598,7 @@ class QueensApp:
             coordinates.append(pad + step * scaleX)
             coordinates.append(height - pad - pairs * scaleY)
         graph.create_line(*coordinates, fill=GRAPH_LINE, width=1)
-        graph.create_text(pad + 2, pad + 6, anchor='w', fill='#8f9ba4',
+        graph.create_text(pad + 2, pad + 6, anchor='w', fill=DISABLED_TEXT,
                           font=('Menlo', 8),
                           text="attacking pairs vs step (max %d)" % maxPairs)
 
@@ -605,7 +656,29 @@ class QueensApp:
     # ==================================================================
     # Buttons
     # ==================================================================
-    def _onSpeed(self, _value):
+    def _onSpeedSlider(self, value):
+        """The thumb moved: turn its position into a sleep time."""
+        self.speedVar.set(positionToMs(float(value)))
+        self._showSpeed()
+
+    def _onSpeedClick(self, event):
+        """A click on the bar jumps the thumb there (ttk would only nudge it by
+        one step); a click on the thumb itself is left alone so it can be dragged."""
+        if 'slider' in self.speedSlider.identify(event.x, event.y):
+            return None
+        width = max(1, self.speedSlider.winfo_width())
+        self.speedPos.set(clamp(100.0 * event.x / width, 0.0, 100.0))
+        self._onSpeedSlider(self.speedPos.get())
+        return 'break'
+
+    def _onSpeed(self, _value=None):
+        """Apply speedVar (milliseconds) and move the thumb to match it."""
+        self._showSpeed()
+        position = msToPosition(self.speedVar.get())
+        if abs(self.speedPos.get() - position) > 0.01:
+            self.speedPos.set(position)
+
+    def _showSpeed(self):
         milliseconds = int(round(self.speedVar.get()))
         self.speedDelay = milliseconds / 1000.0
         self.speedLabel.configure(text="max" if milliseconds == 0
@@ -840,16 +913,25 @@ class QueensApp:
         """
         self._latest = state
         self._latestStep = step
+        begin = time.perf_counter()
+        stepped = False
         while not self._resume.is_set():
             if self._stepOnce:
                 self._stepOnce = False
-                return
+                stepped = True
+                break
             if self._stopFlag:
                 return
             time.sleep(0.015)
-        delay = self.speedDelay
-        if delay > 0:
-            time.sleep(delay)
+        if not stepped:
+            delay = self.speedDelay
+            if delay > 0:
+                time.sleep(delay)
+        # None of that was the algorithm thinking, so it does not count against
+        # the time limit.
+        problem = self.problem
+        if problem is not None:
+            problem.extendDeadline(time.perf_counter() - begin)
 
     def _poll(self):
         """

@@ -1,56 +1,56 @@
 n,config,run,seed,status,time,moves,placements,evaluations,restarts,conflicts_left
-256,Min-conflicts [random start],0,0,solved,0.018644,223,0,57344,0,0
-256,Min-conflicts [random start],1,1,solved,0.016794,199,0,51712,0,0
-256,Min-conflicts [random start],2,2,solved,0.027906,349,0,90368,0,0
-256,Min-conflicts [random start],3,3,solved,0.019036,259,0,66304,0,0
-256,Min-conflicts [random start],4,4,solved,0.015166,200,0,51456,0,0
-256,Min-conflicts [greedy start],0,0,solved,0.012512,58,256,80384,0,0
-256,Min-conflicts [greedy start],1,1,solved,0.009425,33,256,73984,0,0
-256,Min-conflicts [greedy start],2,2,solved,0.010277,39,256,76032,0,0
-256,Min-conflicts [greedy start],3,3,solved,0.008678,25,256,71936,0,0
-256,Min-conflicts [greedy start],4,4,solved,0.013209,76,256,86528,0,0
-256,"Known solution (formula baseline, no search)",0,0,solved,0.000017,0,0,0,0,0
-512,Min-conflicts [random start],0,0,solved,0.052320,353,0,180736,0,0
-512,Min-conflicts [random start],1,1,solved,0.080779,546,0,282112,0,0
-512,Min-conflicts [random start],2,2,solved,0.069032,435,0,223744,0,0
-512,Min-conflicts [random start],3,3,solved,0.059833,396,0,203776,0,0
-512,Min-conflicts [random start],4,4,solved,0.063379,404,0,207872,0,0
-512,Min-conflicts [greedy start],0,0,solved,0.034388,35,512,280064,0,0
-512,Min-conflicts [greedy start],1,1,solved,0.033634,18,512,272384,0,0
-512,Min-conflicts [greedy start],2,2,solved,0.039967,61,512,293888,0,0
-512,Min-conflicts [greedy start],3,3,solved,0.043589,92,512,309760,0,0
-512,Min-conflicts [greedy start],4,4,solved,0.033484,38,512,281600,0,0
-512,"Known solution (formula baseline, no search)",0,0,solved,0.000032,0,0,0,0,0
-1000,Min-conflicts [random start],0,0,solved,0.214568,714,0,715000,0,0
-1000,Min-conflicts [random start],1,1,solved,0.203680,671,0,673000,0,0
-1000,Min-conflicts [random start],2,2,solved,0.237750,804,0,810000,0,0
-1000,Min-conflicts [random start],3,3,solved,0.215625,744,0,744000,0,0
-1000,Min-conflicts [random start],4,4,solved,0.216356,711,0,712000,0,0
-1000,Min-conflicts [greedy start],0,0,solved,0.130942,75,1000,1075000,0,0
-1000,Min-conflicts [greedy start],1,1,solved,0.133809,86,1000,1086000,0,0
-1000,Min-conflicts [greedy start],2,2,solved,0.123311,59,1000,1059000,0,0
-1000,Min-conflicts [greedy start],3,3,solved,0.127132,74,1000,1076000,0,0
-1000,Min-conflicts [greedy start],4,4,solved,0.114528,25,1000,1026000,0,0
-1000,"Known solution (formula baseline, no search)",0,0,solved,0.000047,0,0,0,0,0
-2000,Min-conflicts [random start],0,0,solved,0.874854,1556,0,3116000,0,0
-2000,Min-conflicts [random start],1,1,solved,0.793583,1422,0,2846000,0,0
-2000,Min-conflicts [random start],2,2,solved,0.737714,1319,0,2638000,0,0
-2000,Min-conflicts [random start],3,3,solved,0.767936,1324,0,2648000,0,0
-2000,Min-conflicts [random start],4,4,solved,0.786075,1328,0,2660000,0,0
-2000,Min-conflicts [greedy start],0,0,solved,0.445346,37,2000,4074000,0,0
-2000,Min-conflicts [greedy start],1,1,solved,0.488975,55,2000,4114000,0,0
-2000,Min-conflicts [greedy start],2,2,solved,0.473281,86,2000,4172000,0,0
-2000,Min-conflicts [greedy start],3,3,solved,0.453130,34,2000,4068000,0,0
-2000,Min-conflicts [greedy start],4,4,solved,0.470967,78,2000,4156000,0,0
-2000,"Known solution (formula baseline, no search)",0,0,solved,0.000094,0,0,0,0,0
-5000,Min-conflicts [random start],0,0,solved,4.731662,3286,0,16430000,0,0
-5000,Min-conflicts [random start],1,1,solved,4.649575,3129,0,15655000,0,0
-5000,Min-conflicts [random start],2,2,solved,4.671686,3151,0,15755000,0,0
-5000,Min-conflicts [random start],3,3,solved,4.899367,3220,0,16100000,0,0
-5000,Min-conflicts [random start],4,4,solved,5.117104,3303,0,16515000,0,0
-5000,Min-conflicts [greedy start],0,0,solved,2.952030,69,5000,25345000,0,0
-5000,Min-conflicts [greedy start],1,1,solved,2.851856,32,5000,25160000,0,0
-5000,Min-conflicts [greedy start],2,2,solved,2.780482,90,5000,25450000,0,0
-5000,Min-conflicts [greedy start],3,3,solved,2.777592,75,5000,25380000,0,0
-5000,Min-conflicts [greedy start],4,4,solved,2.840521,63,5000,25315000,0,0
-5000,"Known solution (formula baseline, no search)",0,0,solved,0.000287,0,0,0,0,0
+256,Min-conflicts [random start],0,0,solved,0.018094,223,0,57344,0,0
+256,Min-conflicts [random start],1,1,solved,0.014275,199,0,51712,0,0
+256,Min-conflicts [random start],2,2,solved,0.023684,349,0,90368,0,0
+256,Min-conflicts [random start],3,3,solved,0.017525,259,0,66304,0,0
+256,Min-conflicts [random start],4,4,solved,0.013562,200,0,51456,0,0
+256,Min-conflicts [greedy start],0,0,solved,0.011826,58,256,80384,0,0
+256,Min-conflicts [greedy start],1,1,solved,0.010881,33,256,73984,0,0
+256,Min-conflicts [greedy start],2,2,solved,0.009939,39,256,76032,0,0
+256,Min-conflicts [greedy start],3,3,solved,0.009143,25,256,71936,0,0
+256,Min-conflicts [greedy start],4,4,solved,0.013682,76,256,86528,0,0
+256,"Known solution (formula baseline, no search)",0,0,solved,0.000065,0,0,0,0,0
+512,Min-conflicts [random start],0,0,solved,0.052726,353,0,180736,0,0
+512,Min-conflicts [random start],1,1,solved,0.077762,546,0,282112,0,0
+512,Min-conflicts [random start],2,2,solved,0.098160,435,0,223744,0,0
+512,Min-conflicts [random start],3,3,solved,0.063135,396,0,203776,0,0
+512,Min-conflicts [random start],4,4,solved,0.059938,404,0,207872,0,0
+512,Min-conflicts [greedy start],0,0,solved,0.033618,35,512,280064,0,0
+512,Min-conflicts [greedy start],1,1,solved,0.029658,18,512,272384,0,0
+512,Min-conflicts [greedy start],2,2,solved,0.036351,61,512,293888,0,0
+512,Min-conflicts [greedy start],3,3,solved,0.040259,92,512,309760,0,0
+512,Min-conflicts [greedy start],4,4,solved,0.033657,38,512,281600,0,0
+512,"Known solution (formula baseline, no search)",0,0,solved,0.000030,0,0,0,0,0
+1000,Min-conflicts [random start],0,0,solved,0.195707,714,0,715000,0,0
+1000,Min-conflicts [random start],1,1,solved,0.184874,671,0,673000,0,0
+1000,Min-conflicts [random start],2,2,solved,0.226231,804,0,810000,0,0
+1000,Min-conflicts [random start],3,3,solved,0.209129,744,0,744000,0,0
+1000,Min-conflicts [random start],4,4,solved,0.194483,711,0,712000,0,0
+1000,Min-conflicts [greedy start],0,0,solved,0.120197,75,1000,1075000,0,0
+1000,Min-conflicts [greedy start],1,1,solved,0.126442,86,1000,1086000,0,0
+1000,Min-conflicts [greedy start],2,2,solved,0.129497,59,1000,1059000,0,0
+1000,Min-conflicts [greedy start],3,3,solved,0.127188,74,1000,1076000,0,0
+1000,Min-conflicts [greedy start],4,4,solved,0.116330,25,1000,1026000,0,0
+1000,"Known solution (formula baseline, no search)",0,0,solved,0.000049,0,0,0,0,0
+2000,Min-conflicts [random start],0,0,solved,0.868744,1556,0,3116000,0,0
+2000,Min-conflicts [random start],1,1,solved,0.782214,1422,0,2846000,0,0
+2000,Min-conflicts [random start],2,2,solved,0.736845,1319,0,2638000,0,0
+2000,Min-conflicts [random start],3,3,solved,0.757888,1324,0,2648000,0,0
+2000,Min-conflicts [random start],4,4,solved,0.749261,1328,0,2660000,0,0
+2000,Min-conflicts [greedy start],0,0,solved,0.445893,37,2000,4074000,0,0
+2000,Min-conflicts [greedy start],1,1,solved,0.451756,55,2000,4114000,0,0
+2000,Min-conflicts [greedy start],2,2,solved,0.468780,86,2000,4172000,0,0
+2000,Min-conflicts [greedy start],3,3,solved,0.439466,34,2000,4068000,0,0
+2000,Min-conflicts [greedy start],4,4,solved,0.466599,78,2000,4156000,0,0
+2000,"Known solution (formula baseline, no search)",0,0,solved,0.000096,0,0,0,0,0
+5000,Min-conflicts [random start],0,0,solved,4.612661,3286,0,16430000,0,0
+5000,Min-conflicts [random start],1,1,solved,4.607015,3129,0,15655000,0,0
+5000,Min-conflicts [random start],2,2,solved,4.499488,3151,0,15755000,0,0
+5000,Min-conflicts [random start],3,3,solved,4.681754,3220,0,16100000,0,0
+5000,Min-conflicts [random start],4,4,solved,4.818173,3303,0,16515000,0,0
+5000,Min-conflicts [greedy start],0,0,solved,2.732419,69,5000,25345000,0,0
+5000,Min-conflicts [greedy start],1,1,solved,2.667546,32,5000,25160000,0,0
+5000,Min-conflicts [greedy start],2,2,solved,2.730395,90,5000,25450000,0,0
+5000,Min-conflicts [greedy start],3,3,solved,2.715539,75,5000,25380000,0,0
+5000,Min-conflicts [greedy start],4,4,solved,2.713946,63,5000,25315000,0,0
+5000,"Known solution (formula baseline, no search)",0,0,solved,0.000220,0,0,0,0,0

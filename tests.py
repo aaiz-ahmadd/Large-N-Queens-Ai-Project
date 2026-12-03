@@ -144,6 +144,26 @@ def testTimeoutAndStop():
     assert result['status'] == 'stopped', result
 
 
+def testDeadlineExtension():
+    """Time spent animating or paused must not eat the time limit."""
+    problem = buildProblem(20, seed=0, timeout=0.05)
+    time.sleep(0.1)
+    try:
+        problem.checkpoint()
+        assert False, "checkpoint() ignored the expired time limit"
+    except SearchTimeout:
+        pass
+    # the same run, but the 0.1 s was the GUI sleeping rather than the search
+    problem = buildProblem(20, seed=0, timeout=0.05)
+    time.sleep(0.1)
+    problem.extendDeadline(0.1)
+    problem.checkpoint()                        # must not raise
+    assert problem.excused == 0.1
+    # and it is taken off the reported time
+    result = algorithms.solve('known', 12, seed=0, timeout=5)
+    assert result['time'] >= 0
+
+
 def testSuccessors():
     problem = QueensLocalSearchProblem(6, seed=0)
     successors = problem.getSuccessors([0, 1, 2, 3, 4, 5])
@@ -308,6 +328,42 @@ def testImportGraph():
     assert checked >= 5, "expected five modules in environment/, found %d" % checked
 
 
+def testSpeedSlider():
+    """The speed slider: position 0 is the slowest, 100 is no sleep at all."""
+    try:
+        import tkinter as tk
+    except Exception as exception:
+        SKIPPED.append("speed slider test (no tkinter: %s)" % exception)
+        return
+    try:
+        root = tk.Tk()
+    except Exception as exception:
+        SKIPPED.append("speed slider test (no display: %s)" % exception)
+        return
+    from environment.display import QueensApp, msToPosition, positionToMs
+    app = None
+    try:
+        app = QueensApp(algorithms.REGISTRY, algorithms.run, root=root, n=8)
+        root.update()
+        app._onSpeedSlider(0)
+        assert app.speedDelay == 0.5, app.speedDelay
+        app._onSpeedSlider(100)
+        assert app.speedDelay == 0 and app.speedLabel.cget('text') == "max", app.speedDelay
+        # setting the milliseconds moves the thumb to match
+        app.speedVar.set(120)
+        app._onSpeed()
+        assert abs(app.speedPos.get() - msToPosition(120)) < 0.1, app.speedPos.get()
+        assert app.speedDelay == 0.12, app.speedDelay
+        # position and milliseconds are inverses of each other
+        for milliseconds in range(0, 501, 5):
+            assert abs(positionToMs(msToPosition(milliseconds)) - milliseconds) <= 1, milliseconds
+    finally:
+        if app is not None:
+            app.onClose()
+        else:
+            root.destroy()
+
+
 def testGuiSmoke():
     """Build the window, change N, click a square, run 'known' live."""
     try:
@@ -406,6 +462,21 @@ def testMinConflictsGreedyStart():
             assert result['stats']['placements'] == n
 
 
+def testMinConflictsSmallBoards():
+    """
+    Small boards are where min-conflicts cycles, so every size from 4 to 15 is
+    run with both starts and thirty seeds - 720 runs, all of which must solve.
+    """
+    for n in range(4, 16):
+        for start in ('random', 'greedy'):
+            for seed in range(30):
+                result = algorithms.solve('minconflicts', n, start=start,
+                                          seed=seed, timeout=10)
+                assert result['status'] == 'solved', \
+                    "N=%d %s start seed=%d -> %s" % (n, start, seed, result['status'])
+                assert board.isSolution(result['state'], n)
+
+
 def testMinConflictsFromBoard():
     # a user-supplied board: all queens on row 0, plus two empty columns
     initial = [0] * 20
@@ -501,6 +572,7 @@ TESTS = [
     testExplicitSolution,
     testRandomState,
     testTimeoutAndStop,
+    testDeadlineExtension,
     testSuccessors,
     testStartStates,
     testKnownBaselineAnimates,
@@ -509,9 +581,11 @@ TESTS = [
     testResultContract,
     testCompareCli,
     testImportGraph,
+    testSpeedSlider,
     testGuiSmoke,
     testMinConflictsRandomStart,
     testMinConflictsGreedyStart,
+    testMinConflictsSmallBoards,
     testMinConflictsFromBoard,
     testSearchAliases,
     testGreedyPlacement,

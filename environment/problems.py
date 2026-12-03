@@ -134,6 +134,7 @@ class QueensProblem(SearchProblem):
 
         self._timeout = None
         self._deadline = None
+        self.excused = 0.0       # seconds spent not computing (animation, pause)
         self._stopRequested = False
 
     # ------------------------------------------------------------------
@@ -143,6 +144,12 @@ class QueensProblem(SearchProblem):
         """Give the search 'seconds' from now on. None/0 removes the limit."""
         self._timeout = seconds or None
         self._deadline = perf_counter() + seconds if seconds else None
+
+    def extendDeadline(self, seconds):
+        """Give the run 'seconds' more time (GUI sleep / pause is not computing)."""
+        self.excused += seconds
+        if self._deadline is not None:
+            self._deadline += seconds
 
     def requestStop(self):
         """Ask the running algorithm to stop at its next checkpoint."""

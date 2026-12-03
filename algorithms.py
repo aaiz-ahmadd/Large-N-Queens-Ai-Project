@@ -18,7 +18,8 @@ A RESULT is a plain dict:
     state         the final board (problem.lastState on timeout/stop)
     time          seconds, perf_counter, INCLUDING the construction of the
                   start state - otherwise the greedy start would look free
-                  when compared against the random start
+                  when compared against the random start - but EXCLUDING the
+                  time the GUI spent animating or paused (problem.excused)
     message       one human-readable line
     stats         problem.stats(): placements, moves, steps, evaluations,
                   restarts, expanded
@@ -164,7 +165,7 @@ def run(key, problem, start='random'):
         status = 'error'
         message = "%s: %s" % (type(exception).__name__, exception)
         traceback.print_exc(file=sys.stderr)
-    elapsed = time.perf_counter() - begin
+    elapsed = time.perf_counter() - begin - problem.excused
 
     if status is None:
         if state is None:
